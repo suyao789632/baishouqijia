@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>擺手起家｜星空花圃版本</title>
+<style>
+:root{color-scheme:dark}
+body{margin:0;background:#101124;color:#f8f2fc;font:16px/1.55 system-ui,sans-serif}
+main{max-width:40rem;margin:6vh auto;padding:0 1.25rem}
+h1{font-size:clamp(2rem,6vw,3.75rem);line-height:1.12;margin:0 0 1.25rem}
+ul{list-style:none;padding:0;display:grid;gap:.55rem}
+li a{display:flex;justify-content:space-between;gap:.8rem;padding:.8rem 1rem;background:#1f223b;color:#fff7f0;text-decoration:none;border:1px solid #555270;border-radius:.55rem}
+li a:hover,li a:focus-visible{background:#303554}
+small{font-size:.9rem;color:#ffe0a3}
+[hidden]{display:none!important}
+</style>
+<script>
+const params = new URLSearchParams(location.search);
+const latest = new URL('starfield-flowers_6.html', location.href);
+if (!params.has('versions')) location.replace(latest.href);
+</script>
+</head>
+<body>
+<main aria-labelledby="title">
+<h1 id="title">星空花圃版本</h1>
+<ul>
+<li><a href="starfield-flowers_6.html">第 6 版 · 花束目標 <small>最新版</small></a></li>
+<li><a href="starfield-flowers_5.html">第 5 版 · 銅箔蓄力與共同花束</a></li>
+<li><a href="starfield-flowers_4.html">第 4 版 · 捏合撥弦與鏡頭預覽</a></li>
+<li><a href="starfield-flowers_3.html">第 3 版 · 手部光球與唱名</a></li>
+<li><a href="starfield-flowers_2.html">第 2 版 · 手部範圍與數字鍵模擬</a></li>
+<li><a href="starfield-flowers_1.html">第 1 版 · 星空花圃</a></li>
+</ul>
+</main>
+</body>
+</html>
