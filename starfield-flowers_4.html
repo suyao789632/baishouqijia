@@ -81,7 +81,14 @@
     .instr-action { font-size: 15px; letter-spacing: 1px; white-space: nowrap; }
     canvas { display:block; touch-action:none; }
     [hidden] { display:none!important; }
-    #hud { min-width:0; max-width:calc(100vw - 32px); }
+    #topRight { position:fixed; top:16px; right:16px; z-index:100;
+      max-width:calc(100vw - 32px); display:flex; flex-direction:column; align-items:flex-end; gap:9px; }
+    #hud { position:relative; top:auto; right:auto; min-width:0; max-width:100%; }
+    #cameraPreview { width:clamp(106px,15vw,192px); aspect-ratio:4/3;
+      overflow:hidden; border-radius:12px; border:1px solid #ffffff45;
+      background:#101022; box-shadow:0 6px 20px #05051099; }
+    #cameraPreview video { display:block; width:100%!important; height:100%!important;
+      object-fit:contain; transform:scaleX(-1); }
     #hudBars { display:grid; grid-template-columns:repeat(5,minmax(30px,1fr)); }
     .bar { width:auto; height:auto; padding:4px 5px; text-align:center; }
     .bar.ready { background:#ba841e; color:#fff; border-color:#ffe58e; }
@@ -125,6 +132,7 @@
     <div class="hand-range" hidden><span></span></div>
     <div class="hand-range" hidden><span></span></div>
   </div>
+  <div id="topRight">
   <div id="hud">
     <button id="hudToggle" aria-controls="hudBody" aria-expanded="false"><span id="hudStatus">裝置</span><span id="hudArrow" aria-hidden="true">▸</span></button>
     <div id="hudBody">
@@ -132,6 +140,8 @@
       <p id="harvestStatus" role="status">等花開後，用數字鍵 1～5 或點面板中亮起的單元採花。</p>
       <button id="helpButton" class="hudBtn">操作說明</button>
     </div>
+  </div>
+  <div id="cameraPreview" hidden></div>
   </div>
   <div id="instruction-panel" aria-hidden="true">
     <div class="instr-box"><div class="instr-action">移動光球選音。拇指和食指捏一下，撥響對應的弦，也能在那裡種花。</div></div>
@@ -261,6 +271,8 @@ function pickCam() {
 async function useCam(id) {
   if (camSwitching) return;
   camSwitching = true;
+  const preview=document.getElementById('cameraPreview');
+  preview.hidden=true;
   try {
     try { handPose.detectStop(); } catch (e) {}
     if (video) {
@@ -273,7 +285,14 @@ async function useCam(id) {
     const constraints = id ? { video: { deviceId: { exact: id } }, audio: false } : { video: true, audio: false };
     video = createCapture(constraints);
     video.size(VIDEO_W, VIDEO_H);
-    video.hide();
+    // 預覽和辨識共用同一個影像來源；大小由 CSS 處理。
+    const capture=video;
+    capture.parent(preview);
+    capture.elt.setAttribute('aria-label','即時鏡頭預覽');
+    const showPreview=()=>{ if(video===capture) preview.hidden=false; };
+    if (capture.elt.readyState>=2) showPreview();
+    else capture.elt.addEventListener('loadeddata',showPreview,{once:true});
+    capture.elt.addEventListener('error',()=>{ if(video===capture) preview.hidden=true; });
     handPose.detectStart(video, r => { hands = r; });
     if (camSelect) camSelect.value = id;
     const d = cams.find(c => c.deviceId === id);
