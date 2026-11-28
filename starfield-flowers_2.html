@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>擺手起家｜星空花圃</title>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+  <script src="https://unpkg.com/ml5@1/dist/ml5.min.js"></script>
+
+  <style>
+    body {
+      margin: 0; padding: 0; overflow: hidden;
+      background-color: #050510;
+      font-family: 'Helvetica Neue', Arial, 'Noto Sans TC', 'Microsoft JhengHei', sans-serif;
+      user-select: none;
+    }
+
+    /* 開始按鈕 */
+    #startButton {
+      position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+      padding: 15px 50px; font-size: 24px; color: white; font-weight: bold;
+      background: rgba(255, 255, 255, 0.1);
+      border: 1px solid rgba(255, 255, 255, 0.5);
+      border-radius: 50px; cursor: pointer; z-index: 100;
+      backdrop-filter: blur(10px); transition: 0.3s; letter-spacing: 2px;
+      box-shadow: 0 0 30px rgba(0, 0, 0, 0.5);
+    }
+    #startButton:hover {
+      background: rgba(255, 255, 255, 0.25);
+      box-shadow: 0 0 25px rgba(255, 255, 255, 0.6);
+      transform: translate(-50%, -50%) scale(1.05);
+    }
+
+    /* 右上角裝置面板：平常收成一顆小膠囊，點一下展開 */
+    #hud {
+      position: absolute; top: 16px; right: 16px; z-index: 100;
+      color: rgba(232, 233, 246, 0.9); font-size: 13px;
+      background: rgba(20, 20, 40, 0.55); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.18); border-radius: 18px;
+      overflow: hidden; min-width: 150px;
+    }
+    #hudToggle {
+      all: unset; cursor: pointer; display: flex; align-items: center; gap: 8px;
+      padding: 8px 14px; width: 100%; box-sizing: border-box; letter-spacing: 1px;
+    }
+    #hudDot { width: 8px; height: 8px; border-radius: 50%; border: 1px solid #fff; }
+    #hudDot.ok { background: #fff; }
+    #hudArrow { margin-left: auto; font-size: 14px; transition: transform 0.25s; }
+    #hud.open #hudArrow { transform: rotate(90deg); }
+    #hudBody { display: none; padding: 4px 14px 14px; }
+    #hud.open #hudBody { display: block; }
+    #hudBars { display: flex; gap: 6px; margin-bottom: 12px; }
+    .bar {
+      position: relative; width: 26px; height: 44px; border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.35); overflow: hidden;
+    }
+    .bar.grab { border: 3px solid #fff; }
+    .bar .fill { position: absolute; left: 0; right: 0; bottom: 0; height: 0; background: rgba(255, 255, 255, 0.75); }
+    .bar span { position: absolute; top: 2px; left: 0; right: 0; text-align: center; font-size: 11px; mix-blend-mode: difference; }
+    .hudBtn {
+      all: unset; cursor: pointer; display: block; text-align: center; margin-top: 6px;
+      width: 100%; box-sizing: border-box; padding: 6px 0; border-radius: 12px; font-size: 12px;
+      border: 1px solid rgba(255, 255, 255, 0.3);
+    }
+    .hudBtn:hover { background: rgba(255, 255, 255, 0.15); }
+
+    /* 操作說明：上方中間一張小卡，開始後 12 秒自己淡出，按「操作說明」再叫出來 */
+    #instruction-panel {
+      position: absolute; top: 16px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 28px; padding: 12px 26px;
+      background: rgba(20, 20, 40, 0.55); backdrop-filter: blur(10px);
+      border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 18px;
+      color: rgba(232, 233, 246, 0.9);
+      pointer-events: none; opacity: 0; transition: opacity 1.2s;
+    }
+    #instruction-panel.show { opacity: 1; }
+    .instr-box { text-align: center; }
+    .instr-title { font-size: 11px; color: #9a9ab8; margin-bottom: 6px; letter-spacing: 3px; text-transform: uppercase; }
+    .instr-action { font-size: 15px; letter-spacing: 1px; white-space: nowrap; }
+    canvas { display:block; touch-action:none; }
+    [hidden] { display:none!important; }
+    #hud { min-width:0; max-width:calc(100vw - 32px); }
+    #hudBars { display:grid; grid-template-columns:repeat(5,minmax(30px,1fr)); }
+    .bar { width:auto; height:auto; padding:4px 5px; text-align:center; }
+    .bar.ready { background:#ba841e; color:#fff; border-color:#ffe58e; }
+    #hudBody p { margin:0 0 8px; }
+    #controls { position:fixed; z-index:100; left:16px; bottom:16px; display:flex; align-items:center; gap:8px; }
+    #controls button { margin:0; padding:6px 10px; width:auto; background:#141428bb; }
+    #cameraStatus { color:#e8e9f6; font-size:13px; }
+    #instruction-panel { max-width:calc(100vw - 32px); top:70px; }
+    .instr-action { white-space:normal; }
+    #hudToggle:focus-visible,.hudBtn:focus-visible,#startButton:focus-visible { outline:2px solid #ffd56b; outline-offset:2px; }
+    .bar { cursor:pointer; background:#141428; color:#e8e9f6; font:inherit; }
+    .bar:focus-visible { outline:2px solid #e5fff8; outline-offset:2px; }
+    .bar.pressed { box-shadow:0 0 0 2px #e5fff8; background:#376761;color:#fff; }
+    #handRanges { position:fixed; inset:0; pointer-events:none; z-index:20; }
+    .hand-range {
+      --hand-color:#a6ded7;
+      --corner:13px;
+      position:absolute;
+      border:1px solid rgba(166,222,215,.28);
+      background:
+        linear-gradient(var(--hand-color),var(--hand-color)) left top / var(--corner) 2px,
+        linear-gradient(var(--hand-color),var(--hand-color)) left top / 2px var(--corner),
+        linear-gradient(var(--hand-color),var(--hand-color)) right top / var(--corner) 2px,
+        linear-gradient(var(--hand-color),var(--hand-color)) right top / 2px var(--corner),
+        linear-gradient(var(--hand-color),var(--hand-color)) left bottom / var(--corner) 2px,
+        linear-gradient(var(--hand-color),var(--hand-color)) left bottom / 2px var(--corner),
+        linear-gradient(var(--hand-color),var(--hand-color)) right bottom / var(--corner) 2px,
+        linear-gradient(var(--hand-color),var(--hand-color)) right bottom / 2px var(--corner);
+      background-repeat:no-repeat;
+      background-color:rgba(122,199,190,.045);
+    }
+    .hand-range.pinched { --hand-color:#ffdf81; border-color:rgba(255,223,129,.55); }
+    .hand-range span {
+      position:absolute; left:0; top:0; padding:2px 7px;
+      color:var(--hand-color); background:#101125e8; font:13px/1.4 system-ui,sans-serif;
+      white-space:nowrap;
+    }
+  </style>
+</head>
+<body>
+
+  <button id="startButton">開始 · 開啟聲音</button>
+  <div id="handRanges" aria-hidden="true">
+    <div class="hand-range" hidden><span></span></div>
+    <div class="hand-range" hidden><span></span></div>
+  </div>
+  <div id="hud">
+    <button id="hudToggle" aria-controls="hudBody" aria-expanded="false"><span id="hudStatus">裝置</span><span id="hudArrow" aria-hidden="true">▸</span></button>
+    <div id="hudBody">
+      <div id="hudBars"></div>
+      <p id="harvestStatus" role="status">等花開後，用數字鍵 1～5 或點面板中亮起的單元採花。</p>
+      <button id="helpButton" class="hudBtn">操作說明</button>
+    </div>
+  </div>
+  <div id="instruction-panel" aria-hidden="true">
+    <div class="instr-box"><div class="instr-action">揮手撥動星點，手的高度決定音高。拇指和食指捏合，就在那裡種下一朵花。</div></div>
+  </div>
+  <div id="controls" hidden>
+    <button id="cameraButton" class="hudBtn">開啟鏡頭</button>
+    <button id="fullscreenButton" class="hudBtn">全螢幕</button>
+    <span id="cameraStatus" role="status"></span>
+  </div>
+  <script>// ===== 參數 =====
+const VIDEO_W = 320, VIDEO_H = 240;
+const PARTICLES = 900;
+const Y_LOW = 0.9, Y_HIGH = 0.1;         // 陶片最低 → 畫面 90% 高；最高 → 10%（相對座標）
+const WAVE_MIN_SPEED = 6;                 // 手每一格移動超過這麼多像素才算「在揮」
+const WIND_RADIUS = 260;                  // 風吹得到的範圍（以 1200 寬的畫面為準）
+const WIND_POWER = 0.09;                  // 風力
+const AWAKE_MS = 15000;                   // 有人捏過陶片後，陶片光點經過音階線才會響，持續這麼久（沒人捏就安靜）
+const SCALE = ['D3', 'A3', 'Bb3', 'C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'C5'];   // 手碟 D Kurd
+const COLORS = [[25, 25, 112], [65, 105, 225], [30, 191, 255], [255, 215, 0], [255, 140, 0], [72, 61, 139]];
+
+let started = false;
+let video, handPose, hands = [];
+let parts = [];
+let bloom = null, departing = null;
+const UNIT_COUNT = 5;
+const BLOOM_MS = 1100;
+const handRanges = [...document.querySelectorAll('.hand-range')];
+let simulatedUnit = 0;
+let simulatedTimer;
+let harvestMessage = document.getElementById('harvestStatus').textContent;
+let lineFlash = new Array(SCALE.length).fill(0);
+let handState = [];                        // 每隻手：{x, y, vx, vy, note, lastPlay, waving}
+let voices = null;
+let K = 1;                                 // 畫面縮放（以 1200 寬為準）
+
+function preload() {
+  handPose = ml5.handPose({ flipped: true, maxHands: 2 });
+}
+
+function setup() {
+  createCanvas(windowWidth, windowHeight);
+  K = width / 1200;
+  for (let i = 0; i < PARTICLES; i++) parts.push(spawn(true));
+  background(10, 10, 30);
+  document.getElementById('startButton').onclick = async event => {
+    if (document.documentElement.requestFullscreen && !document.fullscreenElement) {
+      document.documentElement.requestFullscreen().catch(()=>{});
+    }
+    try { await Tone.start(); setupSound(); } catch (error) { console.warn('音效未啟動', error); }
+    started = true;
+    event.target.hidden = true;
+    document.getElementById('controls').hidden = false;
+    showHelp();
+    openGardenCamera();
+  };
+  document.getElementById('cameraButton').onclick = openGardenCamera;
+  document.getElementById('fullscreenButton').onclick = toggleFullscreen;
+  setupHud();
+}
+
+let startingCamera = false;
+async function openGardenCamera() {
+  if (startingCamera) return;
+  startingCamera = true;
+  const status = document.getElementById('cameraStatus');
+  status.textContent = '請允許鏡頭';
+  try {
+    await startCamera();
+    status.textContent = '';
+    document.getElementById('cameraButton').hidden = true;
+  } catch (error) {
+    const text = error.name === 'NotAllowedError' ? '請允許鏡頭後再試' : '鏡頭尚未開啟';
+    status.textContent = text + '，也可點一下星空試種花。';
+  } finally {
+    startingCamera = false;
+  }
+}
+
+async function toggleFullscreen() {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen();
+  } catch (error) {
+    document.getElementById('cameraStatus').textContent = '這個視窗無法切換全螢幕。';
+  }
+}
+
+const MASTER_DB = 6;   // 總音量（dB），還不夠大聲就再加，破音就減
+
+// ===== 鏡頭：外接、內建都可以用 =====
+// 開啟時自動選：上次手動選過的那台 → 外接鏡頭（名字有 Logi／C270，或不是 ASUS／內建）→ 內建鏡頭。
+// 左下角有「鏡頭」選單可以隨時切換（有兩台以上才出現），也可以按 C 輪流切換。
+// 中途插上外接鏡頭會自動換過去；正在用的鏡頭被拔掉，會自動換回另一台。
+// 紅外線鏡頭（IR camera，臉部解鎖用）一律不用。
+const BUILT_IN = /asus|integrated|built-in|內建|facetime/i;
+const CAM_KEY = 'baishou-camera';
+let cams = [], camId = '', camSelect = null, camSwitching = false;
+
+function savedCam() { try { return localStorage.getItem(CAM_KEY) || ''; } catch (e) { return ''; } }
+function saveCam(id) { try { localStorage.setItem(CAM_KEY, id); } catch (e) {} }
+function isExternal(d) { return /logi|c270/i.test(d.label) || !BUILT_IN.test(d.label); }
+
+async function listCams() {
+  const all = await navigator.mediaDevices.enumerateDevices();
+  cams = all.filter(d => d.kind === 'videoinput' && !/ir camera|infrared/i.test(d.label));
+  if (!camSelect) {
+    camSelect = document.createElement('select');
+    camSelect.title = '選擇鏡頭';
+    camSelect.style.cssText = 'position:fixed;left:16px;bottom:58px;z-index:100;max-width:240px;padding:6px 10px;font-size:13px;' +
+      'color:#e8e9f6;background:rgba(20,20,40,0.7);border:1px solid rgba(255,255,255,0.3);border-radius:14px;';
+    camSelect.onchange = () => { saveCam(camSelect.value); useCam(camSelect.value); };
+    document.body.appendChild(camSelect);
+  }
+  camSelect.innerHTML = cams.map((d, i) => `<option value="${d.deviceId}">鏡頭：${d.label || '鏡頭 ' + (i + 1)}</option>`).join('');
+  camSelect.value = camId;
+  camSelect.style.display = cams.length > 1 ? 'block' : 'none';
+}
+
+function pickCam() {
+  const saved = savedCam();
+  if (saved && cams.some(d => d.deviceId === saved)) return saved;
+  const ext = cams.find(d => /logi|c270/i.test(d.label)) || cams.find(isExternal);
+  return (ext || cams[0] || {}).deviceId || '';
+}
+
+async function useCam(id) {
+  if (camSwitching) return;
+  camSwitching = true;
+  try {
+    try { handPose.detectStop(); } catch (e) {}
+    if (video) {
+      const s = video.elt && video.elt.srcObject;
+      if (s) s.getTracks().forEach(t => t.stop());
+      video.remove();
+    }
+    hands = [];
+    camId = id;
+    const constraints = id ? { video: { deviceId: { exact: id } }, audio: false } : { video: true, audio: false };
+    video = createCapture(constraints);
+    video.size(VIDEO_W, VIDEO_H);
+    video.hide();
+    handPose.detectStart(video, r => { hands = r; });
+    if (camSelect) camSelect.value = id;
+    const d = cams.find(c => c.deviceId === id);
+    console.log('使用鏡頭：', d ? d.label : '預設');
+  } finally { camSwitching = false; }
+}
+
+async function startCamera() {
+  try {
+    const tmp = await navigator.mediaDevices.getUserMedia({ video: true });   // 先拿到權限，才看得到鏡頭名字
+    tmp.getTracks().forEach(t => t.stop());
+    await listCams();
+    console.log('鏡頭清單：', cams.map(d => d.label).join('、'));
+    await useCam(pickCam());
+    navigator.mediaDevices.addEventListener('devicechange', async () => {
+      const before = cams.map(d => d.deviceId);
+      await listCams();
+      const added = cams.find(d => !before.includes(d.deviceId));
+      if (!cams.some(d => d.deviceId === camId)) await useCam(pickCam());          // 正在用的被拔掉
+      else if (added && isExternal(added) && !savedCam()) await useCam(added.deviceId);   // 插上外接鏡頭
+    });
+  } catch (e) {
+    throw e;
+  }
+}
+
+// 按 C：輪流切換鏡頭
+window.addEventListener('keydown', e => {
+  if ((e.key === 'c' || e.key === 'C') && cams.length > 1 && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) {
+    const i = cams.findIndex(d => d.deviceId === camId);
+    const next = cams[(i + 1) % cams.length].deviceId;
+    saveCam(next); useCam(next);
+  }
+});
+
+// ===== 聲音：每片陶片一個聲部，加一個給手；左右聲道跟著 x =====
+function setupSound() {
+  if (voices) return;
+  const limiter = new Tone.Limiter(-1).toDestination();
+  const master = new Tone.Volume(MASTER_DB).connect(limiter);   // 總音量：MASTER_DB 越大越大聲
+  const reverb = new Tone.Reverb({ decay: 4, wet: 0.45 }).connect(master);
+  voices = [];
+  for (let i = 0; i < 6; i++) {
+    const pan = new Tone.Panner(0).connect(reverb);
+    const s = new Tone.PolySynth(Tone.Synth, {
+      maxPolyphony: 4, oscillator: { type: i === 5 ? 'triangle' : 'sine' },
+      envelope: { attack: 0.01, decay: 0.8, sustain: 0.05, release: 1.8 },
+    }).connect(pan);
+    s.volume.value = -4;     // 原本 -9（2026-11-04 調大聲）
+    voices.push({ s, pan });
+  }
+}
+function play(vi, note, vel, dur, xRel) {
+  if (!voices) return;
+  const v = voices[vi];
+  v.pan.pan.value = (xRel - 0.5) * 1.6;
+  v.s.triggerAttackRelease(note, dur, undefined, vel);
+}
+
+// ===== 座標 =====
+const lineY = n => (Y_LOW - (Y_LOW - Y_HIGH) * n / (SCALE.length - 1)) * height;
+const noteAtY = y => constrain(round((Y_LOW - y / height) / (Y_LOW - Y_HIGH) * (SCALE.length - 1)), 0, SCALE.length - 1);
+const columnAt = x => constrain(floor(x / width * UNIT_COUNT), 0, UNIT_COUNT - 1) + 1;
+
+// ===== 星點 =====
+function spawn(first) {
+  const life = random(150, 300);
+  return { x: random(width), y: random(height), vx: 0, vy: 0, size: random(2, 7), col: random(COLORS), life, age: first ? random(life) : 0 };
+}
+function field(x, y, t) { return sin(x * 0.004 + t * 0.2) * 1.7 + cos(y * 0.005 - t * 0.15) * 1.3 + sin((x + y) * 0.002 + t * 0.1); }
+
+
+// ===== 手：揮手 = 風 =====
+function updateHands() {
+  const now = millis();
+  const seen = [];
+  for (let i = 0; i < hands.length; i++) {
+    const kp = hands[i].keypoints;
+    if (!kp || kp.length < 21 || kp.some(p=>!Number.isFinite(p.x)||!Number.isFinite(p.y))) continue;
+    let x = 0, y = 0;
+    for (const j of [0, 5, 9, 13, 17]) { x += kp[j].x; y += kp[j].y; }
+    const palmWidth = Math.max(1, dist(kp[5].x, kp[5].y, kp[17].x, kp[17].y));
+    const pinch = dist(kp[4].x, kp[4].y, kp[8].x, kp[8].y) / palmWidth;
+    seen.push({
+      x: map(x / 5, 0, VIDEO_W, 0, width), y: map(y / 5, 0, VIDEO_H, 0, height), pinch,
+      left: Math.min(...kp.map(p=>p.x))/VIDEO_W,
+      right: Math.max(...kp.map(p=>p.x))/VIDEO_W,
+      top: Math.min(...kp.map(p=>p.y))/VIDEO_H,
+      bottom: Math.max(...kp.map(p=>p.y))/VIDEO_H,
+      tipX: map((kp[4].x + kp[8].x) / 2, 0, VIDEO_W, 0, width),
+      tipY: map((kp[4].y + kp[8].y) / 2, 0, VIDEO_H, 0, height)
+    });
+  }
+  // 依距離配對上一格的手，算出速度
+  const next = [];
+  for (const s of seen) {
+    let best = null, bd = 1e9;
+    for (const h of handState) { const d = dist(h.x, h.y, s.x, s.y); if (d < bd && next.indexOf(h) < 0) { bd = d; best = h; } }
+    if (best && bd < 300 * K) {
+      const nx = lerp(best.x, s.x, 0.4), ny = lerp(best.y, s.y, 0.4);
+      best.vx = lerp(best.vx, nx - best.x, 0.5); best.vy = lerp(best.vy, ny - best.y, 0.5);
+      best.x = nx; best.y = ny;
+      Object.assign(best, {pinch:s.pinch, tipX:s.tipX, tipY:s.tipY});
+      for (const edge of ['left','right','top','bottom']) {
+        best[edge] = lerp(best[edge],s[edge],.52);
+      }
+      next.push(best);
+    } else {
+      next.push({ ...s, vx:0, vy:0, note:-1, lastPlay:0, waving:false, pinched:false, readyToPinch:s.pinch>.40 });
+    }
+  }
+  handState = next;
+
+  for (const h of handState) {
+    h.waving = Math.hypot(h.vx, h.vy) > WAVE_MIN_SPEED * K;
+    // 張開才重新準備，讓兩指捏住時只種一次。
+    if (h.pinch > .40) { h.pinched=false; h.readyToPinch=true; }
+    if (h.readyToPinch && h.pinch < .25) {
+      h.readyToPinch=false; h.pinched=true;
+      plantFlower(h.tipX,h.tipY);
+    }
+    const n = noteAtY(h.y);
+    if (h.waving && n !== h.note && now - h.lastPlay > 80) {
+      play(5, SCALE[n], 0.32, '8n', h.x / width);
+      lineFlash[n] = 1; h.note = n; h.lastPlay = now;
+    }
+  }
+}
+
+function applyWind(p) {
+  for (const h of handState) {
+    if (!h.waving) continue;
+    const dx = p.x - h.x, dy = p.y - h.y, d = Math.hypot(dx, dy), R = WIND_RADIUS * K;
+    if (d > R || d < 1) continue;
+    const f = 1 - d / R;
+    p.vx += h.vx * WIND_POWER * f + dx / d * f * 0.6 * K;   // 順著揮的方向吹，再往外撥開
+    p.vy += h.vy * WIND_POWER * f + dy / d * f * 0.6 * K;
+  }
+}
+
+// ===== 粒子花 =====
+function plantFlower(x,y) {
+  if (!started || bloom) return false;
+  const unit = columnAt(x);
+  const n = noteAtY(y);
+  const points = [];
+  // 花瓣帶弧面深度，和花心、花莖、葉片一起做透視投影。
+  for (let petal=0; petal<6; petal++) {
+    const angle=TWO_PI*petal/6;
+    for (let i=0; i<85; i++) {
+      const r=Math.sqrt(random()), twist=random(TWO_PI);
+      const u=.60+cos(twist)*r*.54, v=sin(twist)*r*.27;
+      points.push({x:u*cos(angle)-v*sin(angle),y:u*sin(angle)+v*cos(angle),
+        z:(1-r*r)*.45,col:COLORS[1+i%4]});
+    }
+  }
+  for (let i=0;i<86;i++) {
+    const a=random(TWO_PI), r=Math.sqrt(random())*.27;
+    points.push({x:cos(a)*r,y:sin(a)*r,z:.48-r,col:i%3?COLORS[3]:COLORS[4]});
+  }
+  for (let i=0;i<110;i++) {
+    const y=random(-1.99,-.06);
+    points.push({x:sin(y*2)*.09+random(-.028,.028),y,z:random(.01,.1),col:[105,177,151]});
+  }
+  for (const side of [-1,1]){
+    for(let i=0;i<53;i++){
+      const t=random(), spread=random(-.14,.14)*sin(t*PI);
+      points.push({x:side*t*.68,y:-1.38+t*.58+spread+(side===1?.31:0),z:.15+spread,col:[105,177,151]});
+    }
+  }
+  const anchor={x:constrain(x/width,.10,.90),y:constrain(y/height,.13,.77)};
+  const stars=parts.slice().sort((a,b)=>Math.hypot(a.x-x,a.y-y)-Math.hypot(b.x-x,b.y-y));
+  points.forEach((p,i) => {
+    const star = stars[i];
+    p.fromX=star ? star.x/width : anchor.x+random(-.08,.08);
+    p.fromY=star ? star.y/height : anchor.y+random(-.08,.08);
+    p.size=random(1.5,4.5);
+  });
+  bloom={unit,n,...anchor,points,start:millis(),ready:false};
+  play(5,SCALE[n],.55,'4n',anchor.x);
+  lineFlash[n]=1;
+  refreshHarvest('粒子正在聚成花。');
+  return true;
+}
+function harvestFlower(unit) {
+  if (!bloom?.ready || bloom.unit!==unit) return false;
+  departing={...bloom,start:millis()};
+  bloom=null;
+  play(unit-1,SCALE[departing.n],.65,'4n',departing.x);
+  const next=Math.min(departing.n+2,SCALE.length-1);
+  if (next!==departing.n) play(unit-1,SCALE[next],.28,'8n',departing.x);
+  lineFlash[departing.n]=1;
+  refreshHarvest('採到一朵花。');
+  return true;
+}
+function drawFlower(f, now, leaving=false) {
+  const t=constrain((now-f.start)/(leaving?700:BLOOM_MS),0,1);
+  const easing=t*t*(3-2*t);
+  const s=Math.min(width,height)*.095;
+  const yaw=(now*.001+f.unit)*.3;
+  const points=f.points.map(p=>{
+    const x=p.x*cos(yaw)+p.z*sin(yaw);
+    const z=p.z*cos(yaw)-p.x*sin(yaw);
+    return {p,x,z};
+  }).sort((a,b)=>a.z-b.z);
+  noStroke();
+  for(const {p,x,z} of points){
+    const perspective=4/(4.4-z);
+    const toX=f.x*width+x*s*perspective;
+    const toY=f.y*height-p.y*s*perspective-z*s*.10;
+    const fromX=p.fromX*width, fromY=p.fromY*height;
+    const px=leaving ? toX+(toX-f.x*width)*easing*.5 : lerp(fromX,toX,easing);
+    const py=leaving ? toY-t*s*.9 : lerp(fromY,toY,easing);
+    fill(...p.col,leaving?210*(1-easing):100+150*easing);
+    circle(px,py,p.size*perspective*constrain(K,.75,1.5));
+  }
+}
+function updateFlowers(now) {
+  if(bloom) {
+    drawFlower(bloom,now);
+    if(!bloom.ready && now-bloom.start>=BLOOM_MS) {
+      bloom.ready=true;
+      refreshHarvest('U'+bloom.unit+' 可以採花。');
+    }
+  }
+  if(departing) {
+    if(now-departing.start<700) drawFlower(departing,now,true);
+    else departing=null;
+  }
+}
+
+// ===== 畫面 =====
+function draw() {
+  const t = millis() / 1000, now = millis();
+  noStroke();
+  fill(10, 10, 30, 51);
+  rect(0, 0, width, height);
+
+  updateHands();
+  noStroke();
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    const a = field(p.x, p.y, t);
+    p.vx += cos(a) * .05 * K; p.vy += sin(a) * .05 * K;
+    applyWind(p);
+    const sp=Math.hypot(p.vx,p.vy), lim=5*K;
+    if(sp>lim){p.vx*=lim/sp;p.vy*=lim/sp;}
+    p.vx*=.97;p.vy*=.97;
+    if(++p.age>p.life){parts[i]=spawn(false);continue;}
+    p.x += p.vx; p.y += p.vy;
+    if (p.x < 0) p.x += width; if (p.x > width) p.x -= width; if (p.y < 0) p.y += height; if (p.y > height) p.y -= height;
+    const al = min(1, p.age / 20, (p.life - p.age) / 30) * 204;
+    fill(p.col[0], p.col[1], p.col[2], al);
+    circle(p.x, p.y, p.size * K * 1.8);
+  }
+
+  drawScaleLines();
+  updateFlowers(now);
+  drawHands();
+  updateHandRanges();
+  for (let n = 0; n < lineFlash.length; n++) lineFlash[n] = max(0, lineFlash[n] - deltaTime / 1000 * 2.2);
+}
+
+// 音階線：剛響過的那一條變粗變亮，音名變大
+function drawScaleLines() {
+  textFont('monospace');
+  textAlign(LEFT, CENTER);
+  for (let n = 0; n < SCALE.length; n++) {
+    const y = lineY(n), f = lineFlash[n];
+    stroke(232, 233, 246, 36 + 140 * f); strokeWeight((1 + 3 * f) * K);
+    line(56 * K, y, width, y);
+    noStroke(); fill(232, 233, 246, 140 + 115 * f);
+    textSize(16 * K * (1 + 0.25 * f));
+    text(SCALE[n], 8 * K, y);
+  }
+}
+
+// 指尖只用交叉短線和音名提示，花位沒有圈選標記。
+function drawHands() {
+  textFont('monospace'); textSize(18*K); textAlign(LEFT,CENTER);
+  for (const h of handState) {
+    const x=h.tipX,y=h.tipY,r=5*K;
+    stroke(143,227,210,h.pinched?255:150); strokeWeight(Math.max(1,K));
+    line(x-r,y,x+r,y); line(x,y-r,x,y+r);
+    noStroke();fill(232,233,246,220);
+    text(SCALE[noteAtY(h.y)],x+11*K,y);
+  }
+}
+
+function updateHandRanges() {
+  handRanges.forEach((range,i)=>{
+    const hand = handState[i];
+    range.hidden = !hand;
+    if (!hand) return;
+    const left = constrain(hand.left-.018,0,.99);
+    const right = constrain(hand.right+.018,left+.01,1);
+    const top = constrain(hand.top-.022,0,.99);
+    const bottom = constrain(hand.bottom+.022,top+.01,1);
+    range.style.left = left*100+'%';
+    range.style.top = top*100+'%';
+    range.style.width = (right-left)*100+'%';
+    range.style.height = (bottom-top)*100+'%';
+    range.classList.toggle('pinched',hand.pinched);
+    range.firstElementChild.textContent = hand.pinched ? '捏合' : '手 ' + SCALE[noteAtY(hand.y)];
+  });
+}
+
+let helpTimer = null;
+function showHelp() {
+  const panel = document.getElementById('instruction-panel');
+  if (!panel) return;
+  panel.classList.add('show');
+  clearTimeout(helpTimer);
+  helpTimer = setTimeout(() => panel.classList.remove('show'), 12000);
+}
+function setupHud() {
+  const hud=document.getElementById('hud');
+  const toggle=document.getElementById('hudToggle');
+  toggle.onclick=()=>toggle.setAttribute('aria-expanded',hud.classList.toggle('open'));
+  document.getElementById('helpButton').onclick=showHelp;
+  const bars=document.getElementById('hudBars');
+  for(let k=1;k<=UNIT_COUNT;k++) {
+    const button=document.createElement('button');
+    button.type='button';
+    button.className='bar';
+    button.textContent='U'+k;
+    button.addEventListener('click',()=>simulateUnit(k));
+    bars.appendChild(button);
+  }
+}
+function refreshHarvest(message) {
+  const unit=bloom?.ready ? bloom.unit : 0;
+  harvestMessage=message;
+  const summary=simulatedUnit ? '裝置 · U'+simulatedUnit+' 捏下' : unit ? '裝置 · U'+unit+' 亮起' : '裝置';
+  document.getElementById('hudStatus').textContent=summary;
+  document.getElementById('harvestStatus').textContent=message;
+  document.querySelectorAll('#hudBars .bar').forEach((bar,i)=>{
+    const ready=unit===i+1;
+    bar.classList.toggle('ready',ready);
+    bar.classList.toggle('pressed',simulatedUnit===i+1);
+    bar.setAttribute('aria-label','U'+(i+1)+(ready?' 可以採花':' 未亮燈'));
+  });
+}
+function simulateUnit(unit) {
+  simulatedUnit=unit;
+  clearTimeout(simulatedTimer);
+  if (!harvestFlower(unit)) {
+    refreshHarvest(bloom?.ready
+      ? '收到 U'+unit+'。請捏亮燈的 U'+bloom.unit+' 採花。'
+      : '收到 U'+unit+'。等花開後就能採收。');
+  } else {
+    refreshHarvest('U'+unit+' 採到一朵花。');
+  }
+  simulatedTimer=setTimeout(()=>{
+    simulatedUnit=0;
+    refreshHarvest(harvestMessage);
+  },520);
+}
+
+// 從原生鍵盤事件判斷實體位置，包含數字鎖定關閉時的數字鍵盤。
+window.addEventListener('keydown',event=>{
+  if (event.altKey || event.metaKey || event.ctrlKey || /^(INPUT|SELECT|TEXTAREA)$/.test(event.target?.tagName ?? '') || event.target?.isContentEditable) return;
+  const match=/^(?:Numpad|Digit)([1-5])$/.exec(event.code);
+  const digit=match?.[1] ?? event.key;
+  if (/^[1-5]$/.test(digit)) {
+    event.preventDefault();
+    if (!event.repeat) simulateUnit(Number(digit));
+  } else if (!event.repeat && (event.key==='f' || event.key==='F')) {
+    toggleFullscreen();
+  }
+},true);
+function mousePressed(event) {
+  if(event?.target?.tagName==='CANVAS') plantFlower(mouseX,mouseY);
+}
+
+function windowResized() {
+  resizeCanvas(windowWidth, windowHeight);
+  K = width / 1200;
+}
+</script>
+
+</body>
+</html>
